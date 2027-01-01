@@ -156,9 +156,8 @@ export default async (request) => {
 
       if (!lookup.ok) {
   return reply({
-    error: "Supabase Profile Error",
-    status: lookup.status,
-    details: rows.message || rows.msg || rows.error || "Tidak ada detail error."
+    error: "Supabase Profile Error (" + lookup.status + "): " +
+      (rows.message || rows.msg || rows.error || "Tidak ada detail error.")
   }, 500);
       }
 
