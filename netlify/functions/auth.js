@@ -54,6 +54,45 @@ export default async (request) => {
       "Content-Type": "application/json"
     };
 
+// UPDATE PASSWORD DARI LINK PEMULIHAN
+if (action === "update-password") {
+  const accessToken = String(body.access_token || "");
+
+  if (!accessToken || password.length < 8) {
+    return reply({
+      success: false,
+      error: "Password minimal 8 karakter atau tautan tidak valid."
+    }, 400);
+  }
+
+  const update = await fetch(
+    `${SUPABASE_URL}/auth/v1/user`,
+    {
+      method: "PUT",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ password })
+    }
+  );
+
+  const result = await update.json();
+
+  if (!update.ok || !result.id) {
+    return reply({
+      success: false,
+      error: "Link pemulihan kedaluwarsa atau tidak valid. Minta link baru."
+    }, 400);
+  }
+
+  return reply({
+    success: true,
+    message: "Password berhasil diperbarui."
+  });
+}
+    
     if (!/^[a-z0-9_]{3,24}$/.test(username)) {
       return reply({
         error: "Username harus 3–24 karakter (huruf, angka, garis bawah)."
