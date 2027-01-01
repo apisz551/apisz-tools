@@ -323,15 +323,12 @@ button,input,#pesan,.foto,.lencana,.buka,.angka,.spanduk b{border-radius:12px}
 const $ = id => document.getElementById(id);
 let mode = 'masuk';
 
-function acak(teks){
-  let h = 5381;
-  for (const c of teks) h = (h * 33 ^ c.charCodeAt(0)) >>> 0;
-  return String(h);
-}
+
 function tampil(teks, salah){
   $('pesan').textContent = teks;
   $('pesan').className = salah ? 'salah' : '';
 }
+
 function ganti(m){
   mode = m;
   $('tMasuk').classList.toggle('aktif', m === 'masuk');
@@ -339,46 +336,73 @@ function ganti(m){
   $('kotakEmail').hidden = m === 'masuk';
   $('email').disabled = m === 'masuk';
   $('email').required = m !== 'masuk';
-  $('labelSandi').textContent = m === 'lupa' ? 'Password baru' : 'Password';
-  $('sandi').minLength = m === 'masuk' ? 0 : 6;
-  $('kirim').textContent = { masuk:'Masuk', daftar:'Daftar', lupa:'Ganti password' }[m];
+  $('labelSandi').textContent = 'Password';
+  $('sandi').required = m !== 'lupa';
+  $('sandi').hidden = m === 'lupa';
+  $('labelSandi').hidden = m === 'lupa';
+  $('kirim').textContent = {
+    masuk:'Masuk',
+    daftar:'Daftar',
+    lupa:'Kirim pemulihan'
+  }[m];
   $('tLupa').hidden = m !== 'masuk';
   tampil('');
 }
+
 $('tMasuk').onclick = () => ganti('masuk');
 $('tDaftar').onclick = () => ganti('daftar');
 $('tLupa').onclick = () => ganti('lupa');
 
-$('form').onsubmit = e => {
+$('form').onsubmit = async e => {
   e.preventDefault();
+
   const nama = $('user').value.trim().toLowerCase();
   const email = $('email').value.trim().toLowerCase();
-  const sandi = acak($('sandi').value);
+  const sandi = $('sandi').value;
+
   if (!nama) return tampil('Isi username dulu.', true);
+
+  $('kirim').disabled = true;
+  tampil('Memproses...');
+
   try {
-    const akun = JSON.parse(localStorage.getItem('akunApisz') || '{}');
-    const ada = Object.hasOwn(akun, nama);
-    const data = ada ? akun[nama] : null;
-    const simpan = () => localStorage.setItem('akunApisz', JSON.stringify(akun));
-    if (mode === 'daftar') {
-      if (ada) return tampil('Username sudah dipakai. Coba nama lain.', true);
-      akun[nama] = { email, sandi };
-      simpan();
-      ganti('masuk');
-      tampil('Akun dibuat. Sekarang tekan Masuk.');
-    } else if (mode === 'lupa') {
-      if (!data || data.email !== email) return tampil('Username dan email tidak cocok.', true);
-      data.sandi = sandi;
-      simpan();
-      ganti('masuk');
-      tampil('Password diganti. Silakan masuk.');
-    } else if (data && data.sandi === sandi) {
-      bukaBeranda(nama);
-    } else {
-      tampil('Username atau password salah.', true);
+    const response = await fetch('/.netlify/functions/auth', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        action: mode === 'masuk' ? 'login' :
+                mode === 'daftar' ? 'register' : 'forgot',
+        username: nama,
+        email,
+        password: sandi
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      tampil(result.error || 'Permintaan gagal.', true);
+      return;
     }
-  } catch (err) {
-    tampil('Browser ini tidak bisa menyimpan akun. Buka di Chrome.', true);
+
+    if (mode === 'daftar') {
+      ganti('masuk');
+      tampil(result.message);
+    } else if (mode === 'lupa') {
+      tampil(result.message);
+    } else {
+      localStorage.setItem('apiszSession', JSON.stringify({
+        access_token: result.access_token,
+        refresh_token: result.refresh_token,
+        username: result.user.username
+      }));
+      bukaBeranda(result.user.username);
+    }
+
+  } catch (error) {
+    tampil('Tidak dapat terhubung ke server.', true);
+  } finally {
+    $('kirim').disabled = false;
   }
 };
 
