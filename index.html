@@ -642,41 +642,173 @@ async function drawQuote(){
 $('quoteGen').onclick=drawQuote;
 $('quoteDownload').onclick=()=>{const a=document.createElement('a');a.download='apisz-quote.png';a.href=$('quoteCanvas').toDataURL('image/png');a.click();};
 $('kembali').addEventListener('click',()=>{quoteArea.hidden=true;});
-// AI Management: OpenAI-compatible chat endpoint. Credentials stay in memory.
-const aiArea=document.createElement('section'); aiArea.id='aiArea'; aiArea.hidden=true;
-aiArea.innerHTML=`<div class="blok"><h3>AI Management</h3>
-<details><summary>Pengaturan API AI</summary>
-<label>Endpoint chat completions</label><input id="aiUrl" type="url" placeholder="https://.../v1/chat/completions">
-<label>Model</label><input id="aiModel" placeholder="Nama model">
-<label>API key (opsional jika memakai proxy)</label><input id="aiKey" type="password" autocomplete="off" placeholder="API key">
-<p>Gunakan proxy backend untuk menjaga API key tetap rahasia. Kunci di browser hanya disimpan selama halaman terbuka.</p></details>
-<details id="aiHistoryMenu"><summary>Chat terakhir</summary><div id="aiHistory"></div></details>
-<button type="button" id="aiNew">Chat baru</button>
-<div id="aiMessages" style="display:flex;flex-direction:column;gap:10px;min-height:160px;max-height:48vh;overflow:auto;padding:12px 0"></div>
-<textarea id="aiInput" rows="3" placeholder="Tulis pesan ke AI..." style="width:100%;font:inherit;padding:12px;border:3px solid #111"></textarea>
-<button type="button" id="aiSend" style="width:100%;margin-top:10px">Kirim</button><p id="aiStatus" role="status"></p></div>`;
+// APISZ AI MANAGEMENT
+const aiArea = document.createElement('section');
+aiArea.id = 'aiArea';
+aiArea.hidden = true;
+
+aiArea.innerHTML = `
+<div class="blok">
+  <h3>APISZ AI Management</h3>
+  <p id="aiAccessStatus">Memeriksa akses...</p>
+
+  <div id="aiOwnerPanel" hidden>
+    <h4>Panel Owner</h4>
+    <p>Status APISZ AI: <b id="aiServerStatus">Memeriksa...</b></p>
+    <p>Pengaturan AI dikelola melalui backend.</p>
+  </div>
+
+  <div id="aiChatPanel" hidden>
+    <div id="aiMessages"
+      style="display:flex;flex-direction:column;gap:10px;min-height:160px;max-height:48vh;overflow:auto;padding:12px 0">
+    </div>
+
+    <textarea id="aiInput" rows="3"
+      placeholder="Tulis pesan ke APISZ AI..."
+      style="width:100%;font:inherit;padding:12px;border:3px solid #111"></textarea>
+
+    <button type="button" id="aiSend"
+      style="width:100%;margin-top:10px">Kirim</button>
+
+    <p id="aiStatus" role="status"></p>
+  </div>
+</div>`;
+
 $('isiTool').appendChild(aiArea);
-let aiMessages=[], aiSaved=[], aiBusy=false, aiCurrent=-1;
-function aiRender(){
- const box=$('aiMessages');box.replaceChildren();
- for(const m of aiMessages){const el=document.createElement('div');el.style.cssText='padding:12px;border:2px solid #111;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;background:'+(m.role==='user'?'#a0e7ff':'#fff');el.textContent=(m.role==='user'?'Kamu: ':'AI: ')+m.content;box.append(el);}box.scrollTop=box.scrollHeight;
- const h=$('aiHistory');h.replaceChildren();aiSaved.forEach((chat,i)=>{const b=document.createElement('button');b.type='button';b.textContent=(i===aiCurrent?'● ':'')+(chat[0]?.content||'Chat').slice(0,45);b.style.cssText='display:block;width:100%;margin:6px 0;text-align:left';b.onclick=()=>{if(aiBusy)return;aiCurrent=i;aiMessages=aiSaved[i].slice();$('aiHistoryMenu').open=false;aiRender();};h.append(b);});
+
+let aiMessages = [];
+let aiBusy = false;
+
+function aiRender() {
+  const box = $('aiMessages');
+  box.replaceChildren();
+
+  for (const m of aiMessages) {
+    const el = document.createElement('div');
+    el.style.cssText =
+      'padding:12px;border:2px solid #111;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;background:' +
+      (m.role === 'user' ? '#a0e7ff' : '#fff');
+
+    el.textContent = (m.role === 'user' ? 'Kamu: ' : 'APISZ AI: ') + m.content;
+    box.append(el);
+  }
+
+  box.scrollTop = box.scrollHeight;
 }
-$('aiNew').onclick=()=>{if(aiBusy)return;aiMessages=[];aiCurrent=-1;$('aiInput').value='';$('aiStatus').textContent='';aiRender();};
-$('aiSend').onclick=async()=>{
- if(aiBusy)return;const msg=$('aiInput').value.trim(),url=$('aiUrl').value.trim(),model=$('aiModel').value.trim(),key=$('aiKey').value.trim();
- if(!msg)return;if(!url||!model){$('aiStatus').textContent='Isi endpoint dan model di Pengaturan API AI.';return;}
- try{const u=new URL(url);if(u.protocol!=='https:')throw Error('Gunakan endpoint HTTPS.');}catch(e){$('aiStatus').textContent=e.message;return;}
- aiBusy=true;$('aiSend').disabled=true;$('aiStatus').textContent='Menghubungkan AI...';
- const next=[...aiMessages,{role:'user',content:msg}];
- try{const headers={'Content-Type':'application/json'};if(key)headers.Authorization='Bearer '+key;
- const res=await fetch(url,{method:'POST',headers,body:JSON.stringify({model,messages:next})});if(!res.ok)throw Error('API gagal: HTTP '+res.status);
- const data=await res.json(),reply=data.choices?.[0]?.message?.content;if(typeof reply!=='string')throw Error('Format respons API tidak sesuai.');
- aiMessages=[...next,{role:'assistant',content:reply}];if(aiCurrent<0){aiCurrent=aiSaved.length;aiSaved.push(aiMessages.slice());}else aiSaved[aiCurrent]=aiMessages.slice();$('aiInput').value='';$('aiStatus').textContent='';aiRender();
- }catch(e){$('aiStatus').textContent='Gagal: '+e.message+' (periksa endpoint, key dan CORS).';}finally{aiBusy=false;$('aiSend').disabled=false;}
+
+async function aiCheckAccess() {
+  const session = JSON.parse(
+    localStorage.getItem('apiszSession') || 'null'
+  );
+
+  if (!session?.access_token) {
+    $('aiAccessStatus').textContent = 'Silakan login terlebih dahulu.';
+    return;
+  }
+
+  try {
+    const res = await fetch('/.netlify/functions/ai-management', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + session.access_token
+      },
+      body: JSON.stringify({ action: 'status' })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Gagal memeriksa akses.');
+    }
+
+    $('aiAccessStatus').textContent =
+      data.isOwner ? 'Akses Owner terverifikasi.' : 'Mode pengguna.';
+
+    $('aiOwnerPanel').hidden = !data.isOwner;
+    $('aiChatPanel').hidden = false;
+
+    $('aiServerStatus').textContent =
+      data.aiConfigured ? 'Terkonfigurasi' : 'Belum dikonfigurasi';
+
+  } catch (error) {
+    $('aiAccessStatus').textContent = error.message;
+  }
+}
+
+$('aiSend').onclick = async () => {
+  if (aiBusy) return;
+
+  const message = $('aiInput').value.trim();
+  if (!message) return;
+
+  const session = JSON.parse(
+    localStorage.getItem('apiszSession') || 'null'
+  );
+
+  if (!session?.access_token) {
+    $('aiStatus').textContent = 'Silakan login kembali.';
+    return;
+  }
+
+  aiBusy = true;
+  $('aiSend').disabled = true;
+  $('aiStatus').textContent = 'APISZ AI sedang berpikir...';
+
+  const nextMessages = [
+    ...aiMessages,
+    { role: 'user', content: message }
+  ];
+
+  try {
+    const res = await fetch('/.netlify/functions/ai-chat', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + session.access_token
+      },
+      body: JSON.stringify({ messages: nextMessages })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'AI gagal merespons.');
+    }
+
+    const result = data.data;
+    const reply =
+      result?.reply ||
+      result?.message ||
+      result?.response ||
+      result?.content ||
+      result?.choices?.[0]?.message?.content;
+
+    if (typeof reply !== 'string') {
+      throw new Error('Format jawaban backend belum dikenali.');
+    }
+
+    aiMessages = [
+      ...nextMessages,
+      { role: 'assistant', content: reply }
+    ];
+
+    $('aiInput').value = '';
+    $('aiStatus').textContent = '';
+    aiRender();
+
+  } catch (error) {
+    $('aiStatus').textContent = 'Gagal: ' + error.message;
+  } finally {
+    aiBusy = false;
+    $('aiSend').disabled = false;
+  }
 };
-$('kembali').addEventListener('click',()=>{aiArea.hidden=true;});
-document.querySelectorAll('[data-tool]').forEach(t => t.onclick = () => {
+
+$('kembali').addEventListener('click', () => {
+  aiArea.hidden = true;
+});
+  document.querySelectorAll('[data-tool]').forEach(t => t.onclick = () => {
   aiArea.hidden=true;
   if(t.dataset.tool==='AI Management'){ $('judulTool').textContent='AI Management';$('menu').hidden=true;$('isiTool').hidden=false;$('toolSandi').hidden=true;$('toolTiktok').hidden=true;$('segera').hidden=true;aiArea.hidden=false;aiRender();return;}
 
