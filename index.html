@@ -810,7 +810,7 @@ $('kembali').addEventListener('click', () => {
 });
   document.querySelectorAll('[data-tool]').forEach(t => t.onclick = () => {
   aiArea.hidden=true;
-  if(t.dataset.tool==='AI Management'){ $('judulTool').textContent='AI Management';$('menu').hidden=true;$('isiTool').hidden=false;$('toolSandi').hidden=true;$('toolTiktok').hidden=true;$('segera').hidden=true;aiArea.hidden=false;aiRender();return;}
+  if(t.dataset.tool==='AI Management'){ $('judulTool').textContent='AI Management';$('menu').hidden=true;$('isiTool').hidden=false;$('toolSandi').hidden=true;$('toolTiktok').hidden=true;$('segera').hidden=true;aiArea.hidden=false;aiRender();aiCheckAccess();return;}
 
   quoteArea.hidden=true; 
   ['bratArea','spotifyArea'].forEach(id=>{const el=$(id);if(el)el.hidden=true;});
