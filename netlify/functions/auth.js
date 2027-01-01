@@ -155,14 +155,11 @@ export default async (request) => {
       const rows = await lookup.json();
 
       if (!lookup.ok) {
-        console.error(
-          "[APISZ AUTH] Profile lookup failed:",
-          lookup.status
-        );
-
-        return reply({
-          error: "Gagal memeriksa profil."
-        }, 500);
+  return reply({
+    error: "Supabase Profile Error",
+    status: lookup.status,
+    details: rows.message || rows.msg || rows.error || "Tidak ada detail error."
+  }, 500);
       }
 
       if (!rows.length || !rows[0].email) {
