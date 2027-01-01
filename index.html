@@ -193,7 +193,29 @@ button,input,#pesan,.foto,.lencana,.buka,.angka,.spanduk b{border-radius:12px}
       <input id="sandi" type="password" required>
       <button type="submit" id="kirim">Masuk</button>
       <button type="button" id="tLupa">Lupa password?</button>
-    </form>
+        </form>
+
+    <section id="resetPassword" hidden>
+      <h2>Buat Password Baru</h2>
+
+      <form id="resetForm">
+        <label for="passwordBaru">Password baru</label>
+        <input id="passwordBaru" type="password"
+          minlength="8" autocomplete="new-password" required>
+
+        <label for="konfirmasiPassword">Konfirmasi password</label>
+        <input id="konfirmasiPassword" type="password"
+          minlength="8" autocomplete="new-password" required>
+
+        <button type="submit" id="simpanPassword"
+          style="width:100%;margin-top:20px;background:var(--biru);color:white">
+          Simpan Password Baru
+        </button>
+      </form>
+
+      <p id="pesanReset" role="status"></p>
+    </section>
+
     <p id="pesan" role="status"></p>
   </div>
   <section id="beranda" hidden>
@@ -352,6 +374,80 @@ function ganti(m){
 $('tMasuk').onclick = () => ganti('masuk');
 $('tDaftar').onclick = () => ganti('daftar');
 $('tLupa').onclick = () => ganti('lupa');
+ // SISTEM RESET PASSWORD APISZ
+const recoveryParams = new URLSearchParams(
+  location.hash.replace(/^#/, '')
+);
+
+const recoveryToken = recoveryParams.get('access_token');
+const recoveryType = recoveryParams.get('type');
+
+if (recoveryToken && recoveryType === 'recovery') {
+  $('form').hidden = true;
+  document.querySelector('.tab').hidden = true;
+  $('resetPassword').hidden = false;
+
+  history.replaceState(
+    null,
+    '',
+    location.pathname + location.search
+  );
+}
+
+$('resetForm').onsubmit = async e => {
+  e.preventDefault();
+
+  const password = $('passwordBaru').value;
+  const konfirmasi = $('konfirmasiPassword').value;
+
+  if (password.length < 8) {
+    $('pesanReset').textContent = 'Password minimal 8 karakter.';
+    return;
+  }
+
+  if (password !== konfirmasi) {
+    $('pesanReset').textContent = 'Konfirmasi password tidak cocok.';
+    return;
+  }
+
+  $('simpanPassword').disabled = true;
+  $('pesanReset').textContent = 'Menyimpan password...';
+
+  try {
+    const response = await fetch('/.netlify/functions/auth', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        action: 'update-password',
+        access_token: recoveryToken,
+        password
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      $('pesanReset').textContent =
+        result.error || 'Gagal memperbarui password.';
+      return;
+    }
+
+    $('resetPassword').hidden = true;
+    $('form').hidden = false;
+    document.querySelector('.tab').hidden = false;
+
+    $('passwordBaru').value = '';
+    $('konfirmasiPassword').value = '';
+
+    ganti('masuk');
+    tampil('Password berhasil diperbarui. Silakan login.');
+
+  } catch (error) {
+    $('pesanReset').textContent = 'Koneksi gagal. Coba lagi.';
+  } finally {
+    $('simpanPassword').disabled = false;
+  }
+};
 
 $('form').onsubmit = async e => {
   e.preventDefault();
